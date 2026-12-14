@@ -1,0 +1,200 @@
+<p v-if="error" role="alert" class="text-negative">{{ error }}</p>
+<q-spinner v-if="loading" size="2em" color="primary" />
+<div v-else-if="isPublic" class="row q-col-gutter-md justify-center">
+  <div class="col-12 col-md-7 col-lg-6 q-gutter-y-md">
+    <q-card class="q-pa-lg">
+      <q-card-section class="q-pa-none text-center">
+        <h3 class="q-my-none">{{ pin ?? 'LNURL-pay not paid' }}</h3>
+        <br>
+        <q-icon v-if="pin === null" name="warning" class="text-grey warning" />
+      </q-card-section>
+    </q-card>
+  </div>
+</div>
+<div v-else class="row q-col-gutter-md">
+  <div class="col-12 col-md-7 q-gutter-y-md">
+    <q-card>
+      <q-card-section>
+        <q-btn unelevated color="primary" @click="openNew()"
+          >New LNPoS
+        </q-btn>
+      </q-card-section>
+    </q-card>
+
+    <q-card>
+      <q-card-section>
+        <div class="row items-center no-wrap q-mb-md">
+          <div class="col">
+            <h5 class="text-subtitle1 q-my-none">LNPoS</h5>
+          </div>
+
+          <div class="col-auto">
+            <q-input
+              borderless
+              dense
+              debounce="300"
+              v-model="filter"
+              placeholder="Search"
+            >
+              <template v-slot:append>
+                <q-icon name="search"></q-icon>
+              </template>
+            </q-input>
+            <q-btn flat color="grey" @click="exportCSV">Export to CSV</q-btn>
+          </div>
+        </div>
+        <q-table
+          flat
+          dense
+          :rows="lnposs"
+          row-key="id"
+          :columns="lnposTable.columns"
+          v-model:pagination="lnposTable.pagination"
+          :filter="filter"
+        >
+          <template v-slot:header="props">
+            <q-tr :props="props">
+              <q-th class="action"></q-th>
+              <q-th class="action"></q-th>
+              <q-th class="action"></q-th>
+              <q-th
+                v-for="col in props.cols"
+                :key="col.name"
+                :props="props"
+                auto-width
+              >
+                <div v-if="col.name != 'id'" v-text="col.label"></div>
+              </q-th>
+            </q-tr>
+          </template>
+
+          <template v-slot:body="props">
+            <q-tr :props="props">
+              <q-td>
+                <q-btn
+                  flat
+                  dense
+                  size="xs"
+                  @click="openUpdateLnpos(props.row.id)"
+                  icon="edit"
+                  color="blue"
+                >
+                  <q-tooltip>Edit LNPoS</q-tooltip>
+                </q-btn>
+              </q-td>
+              <q-td>
+                <q-btn
+                  flat
+                  dense
+                  size="xs"
+                  @click="deleteLnpos(props.row.id)"
+                  icon="cancel"
+                  color="pink"
+                >
+                  <q-tooltip>Delete LNPoS</q-tooltip>
+                </q-btn>
+              </q-td>
+              <q-td>
+                <q-btn
+                  flat
+                  dense
+                  size="xs"
+                  @click="copyDeviceString(props.row.id)"
+                  icon="perm_data_setting"
+                  color="primary"
+                >
+                  <q-tooltip>LNPoS Device string</q-tooltip>
+                </q-btn>
+              </q-td>
+              <q-td
+                v-for="col in props.cols"
+                :key="col.name"
+                :props="props"
+                auto-width
+              >
+                <div v-if="col.name != 'id'" v-text="col.value"></div>
+              </q-td>
+            </q-tr>
+          </template>
+        </q-table>
+      </q-card-section>
+    </q-card>
+  </div>
+
+  <div class="col-12 col-md-5 q-gutter-y-md">
+    <q-card>
+      <q-card-section>
+        <h6 class="text-subtitle1 q-my-none">LNbits LNPoS Extension</h6>
+      </q-card-section>
+      <q-separator></q-separator>
+      <q-card-section>
+        <p>
+          For LNURL based Points of Sale, ATMs, and relay devices<br />
+          LNPoS:
+          <a class="text-secondary" href="https://lnbits.github.io/lnpos" @click.prevent="learn">
+            https://lnbits.github.io/lnpos</a
+          ><br />
+        </p>
+      </q-card-section>
+    </q-card>
+  </div>
+
+  <q-dialog v-model="formDialog.show" @hide="closeFormDialog">
+    <q-card class="q-pa-lg q-pt-xl lnbits__dialog-card">
+      <div class="q-gutter-md">
+        <q-input
+          filled
+          dense
+          v-model.trim="formDialog.data.title"
+          type="text"
+          label="Title"
+        ></q-input>
+        <q-select
+          filled
+          dense
+          emit-value map-options
+          v-model="formDialog.data.wallet"
+          :options="wallets"
+          label="Wallet *"
+        ></q-select>
+        <q-select
+          filled
+          dense
+          v-model.trim="formDialog.data.currency"
+          type="text"
+          label="Fiat currency for device"
+          :options="currency"
+        ></q-select>
+        <q-input
+          filled
+          dense
+          v-model.number="formDialog.data.profit"
+          type="number"
+          max="90"
+          label="Profit margin"
+        ></q-input>
+        <div class="row q-mt-lg">
+          <q-btn
+            v-if="formDialog.data.id"
+            unelevated
+            color="primary"
+            :disable="!valid"
+            type="button" @click="sendFormData" :loading="saving"
+            >Update LNPoS</q-btn
+          >
+          <q-btn
+            v-else
+            unelevated
+            color="primary"
+            :disable="formDialog.data.title == ''"
+            type="button" @click="sendFormData" :loading="saving"
+            >Create LNPoS</q-btn
+          >
+          <q-btn @click="cancelLnpos" flat color="grey" class="q-ml-auto"
+            >Cancel</q-btn
+          >
+        </div>
+      </div>
+    </q-card>
+  </q-dialog>
+</div>

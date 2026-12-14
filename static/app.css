@@ -1,0 +1,6 @@
+body { background: transparent !important }
+#app { padding: 24px }
+@media (max-width: 599px) { #app { padding-inline: 16px } }
+.action { width: 5% }
+.warning { font-size: min(20rem, 55vw) }
+.lnbits__dialog-card { width: min(600px, 94vw) }
