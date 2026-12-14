@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "tables": {
+    "devices": {
+      "fields": [
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "wallet",
+          "type": "string"
+        },
+        {
+          "name": "data_json",
+          "type": "string"
+        }
+      ]
+    },
+    "sales": {
+      "fields": [
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "wallet",
+          "type": "string"
+        },
+        {
+          "name": "data_json",
+          "type": "string"
+        }
+      ]
+    }
+  }
+}

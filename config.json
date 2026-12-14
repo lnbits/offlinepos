@@ -1,0 +1,245 @@
+{
+  "id": "offlinepos",
+  "name": "Offline PoS",
+  "short_description": "Receive Lightning payments with offline LNPoS devices and verify the customer PIN.",
+  "tile": "/offlinepos/static/assets/icon.png",
+  "contributors": [
+    {
+      "name": "Ben Arc",
+      "uri": "mailto:ben@lnbits.com",
+      "role": "Developer"
+    },
+    {
+      "name": "BlackCoffee",
+      "uri": "https://github.com/blackcoffee",
+      "role": "Developer"
+    },
+    {
+      "name": "Vlad Stan",
+      "uri": "https://github.com/arcbtc",
+      "role": "Developer"
+    },
+    {
+      "name": "dni",
+      "uri": "https://github.com/dni",
+      "role": "Developer"
+    }
+  ],
+  "license": "MIT",
+  "version": "0.1.0",
+  "min_lnbits_version": "1.7.1",
+  "extension_type": "wasm",
+  "wasm": {
+    "module": "wasm/offlinepos.wasm",
+    "wit": "wasm/lnbits-extension.wit",
+    "world": "offlinepos",
+    "exports": [
+      {
+        "name": "metadata",
+        "visibility": "authenticated",
+        "sync": false
+      },
+      {
+        "name": "list-devices",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "create-device",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "get-device",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "update-device",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "delete-device",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "legacy",
+        "visibility": "public",
+        "sync": true
+      },
+      {
+        "name": "quote",
+        "visibility": "public",
+        "sync": true
+      },
+      {
+        "name": "callback",
+        "visibility": "public",
+        "sync": true
+      },
+      {
+        "name": "pin",
+        "visibility": "public",
+        "sync": true
+      }
+    ]
+  },
+  "ui_routes": [
+    {
+      "path": "/offlinepos",
+      "entrypoint": "ui/index.html",
+      "auth": "user"
+    },
+    {
+      "path": "/offlinepos/pin/{id}",
+      "entrypoint": "ui/index.html",
+      "auth": "public",
+      "path_params": {
+        "id": "id"
+      }
+    }
+  ],
+  "api_routes": [
+    {
+      "method": "GET",
+      "path": "/metadata",
+      "export": "metadata",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/devices",
+      "export": "list-devices",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "POST",
+      "path": "/devices",
+      "export": "create-device",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/devices/{id}",
+      "export": "get-device",
+      "auth": "user",
+      "response_mode": "http",
+      "path_params": {
+        "id": "id"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/devices/{id}",
+      "export": "update-device",
+      "auth": "user",
+      "response_mode": "http",
+      "path_params": {
+        "id": "id"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/devices/{id}",
+      "export": "delete-device",
+      "auth": "user",
+      "response_mode": "http",
+      "path_params": {
+        "id": "id"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/lnurl/{id}",
+      "export": "legacy",
+      "auth": "public",
+      "response_mode": "http",
+      "path_params": {
+        "id": "id"
+      },
+      "ownerContext": {
+        "table": "devices",
+        "idParam": "id"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v2/lnurl/{id}",
+      "export": "quote",
+      "auth": "public",
+      "response_mode": "http",
+      "path_params": {
+        "id": "id"
+      },
+      "ownerContext": {
+        "table": "devices",
+        "idParam": "id"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/callback/{id}",
+      "export": "callback",
+      "auth": "public",
+      "response_mode": "http",
+      "path_params": {
+        "id": "id"
+      },
+      "ownerContext": {
+        "table": "sales",
+        "idParam": "id"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/pin/{id}",
+      "export": "pin",
+      "auth": "public",
+      "response_mode": "http",
+      "path_params": {
+        "id": "id"
+      },
+      "ownerContext": {
+        "table": "sales",
+        "idParam": "id"
+      }
+    }
+  ],
+  "permissions": [
+    {
+      "id": "ext.storage.read",
+      "description": "Read owner-scoped devices and payments."
+    },
+    {
+      "id": "ext.storage.write",
+      "description": "Save devices, quotes and invoice bindings."
+    },
+    {
+      "id": "wallet.list",
+      "description": "Select a receiving Lightning wallet belonging to the owner."
+    },
+    {
+      "id": "utils.basic",
+      "description": "Convert fiat prices to satoshis."
+    },
+    {
+      "id": "wallet.invoice_status",
+      "description": "Verify the payment before disclosing a PIN."
+    },
+    {
+      "id": "wallet.create_invoice_public",
+      "description": "Issue invoices for the saved sale wallet.",
+      "policies": [
+        {
+          "table": "sales",
+          "wallet_field": "wallet"
+        }
+      ]
+    }
+  ]
+}

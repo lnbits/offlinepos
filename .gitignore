@@ -1,0 +1,6 @@
+/target/
+/dist/
+/node_modules/
+/.ci/
+__pycache__/
+test-results/

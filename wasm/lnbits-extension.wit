@@ -1,0 +1,59 @@
+package lnbits:extension;
+
+interface host {
+  record storage-get-request { table: string, id: string }
+  record storage-get-response { data-json: option<string> }
+  record storage-set-request { table: string, data-json: string }
+  record storage-set-response { ok: bool }
+  record storage-delete-request { table: string, id: string }
+  record storage-delete-response { ok: bool }
+  record storage-paginated-request {
+    table: string, filters-json: string, search: string, search-fields: list<string>,
+    sort-by: string, descending: bool, limit: u32, offset: u32
+  }
+  record storage-paginated-response { rows-json: string, total: u64 }
+  record invoice-public-request {
+    source-id: string, amount: f64, currency: string, memo: string,
+    extra: list<tuple<string,string>>,
+    description-hash: option<string>, unhashed-description: option<string>
+  }
+  record invoice-response { payment-hash: string, payment-request: string, checking-id: string }
+  record invoice-status-request { payment-hash: string, source-id: string }
+  record invoice-status-response { paid: bool, pending: bool, failed: bool, amount-msat: s64 }
+  record user-wallet { id: string, name: string, currency: option<string>, wallet-type: string, onchain-network: option<string>, receiving-ready: bool }
+  record wallets-request { wallet-type: option<string> }
+  record wallets-response { wallets: list<user-wallet> }
+  record random-id-request { prefix: string }
+  record random-id-response { id: string }
+  storage-get: func(request: storage-get-request) -> storage-get-response;
+  storage-set: func(request: storage-set-request) -> storage-set-response;
+  storage-delete: func(request: storage-delete-request) -> storage-delete-response;
+  storage-get-paginated: func(request: storage-paginated-request) -> storage-paginated-response;
+  create-invoice-public: func(request: invoice-public-request) -> invoice-response;
+  invoice-status: func(request: invoice-status-request) -> invoice-status-response;
+  list-user-wallets: func(request: wallets-request) -> wallets-response;
+  random-id: func(request: random-id-request) -> random-id-response;
+}
+
+interface utils-currencies {
+  record currencies-response { currencies: list<string> }
+  list-currencies: func() -> currencies-response;
+  record conversion { amount: f64, currency: string }
+  record converted { amount-sat: u64 }
+  fiat-to-sats: func(request: conversion) -> converted;
+}
+
+world offlinepos {
+  import host;
+  import utils-currencies;
+  export metadata: func(input: string) -> string;
+  export list-devices: func(input: string) -> string;
+  export create-device: func(input: string) -> string;
+  export get-device: func(input: string) -> string;
+  export update-device: func(input: string) -> string;
+  export delete-device: func(input: string) -> string;
+  export legacy: func(input: string) -> string;
+  export quote: func(input: string) -> string;
+  export callback: func(input: string) -> string;
+  export pin: func(input: string) -> string;
+}
