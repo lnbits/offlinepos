@@ -8,11 +8,24 @@ struct Record {
     data_json: String,
 }
 
-pub fn get<T: DeserializeOwned>(table: &str, id: &str) -> Result<Option<T>> {
+pub fn transaction<T>(op: impl FnOnce(&str) -> Result<T>) -> Result<T> {
+    let tx = host::storage_start_transaction();
+    match op(&tx.tx_id) {
+        Ok(value) if host::storage_commit_transaction(&tx).ok => Ok(value),
+        Ok(_) => Err("Storage commit unconfirmed."),
+        Err(err) => {
+            host::storage_rollback_transaction(&tx);
+            Err(err)
+        }
+    }
+}
+
+pub fn get<T: DeserializeOwned>(table: &str, id: &str, tx: Option<&str>) -> Result<Option<T>> {
     if id.is_empty() || id.len() > 128 {
         return Err("Invalid record ID.");
     }
     let response = host::storage_get(&host::StorageGetRequest {
+        tx_id: tx.map(str::to_owned),
         table: table.into(),
         id: id.into(),
     });
@@ -25,7 +38,13 @@ pub fn get<T: DeserializeOwned>(table: &str, id: &str) -> Result<Option<T>> {
         .transpose()
 }
 
-pub fn set(table: &str, id: &str, wallet: &str, value: &impl Serialize) -> Result<()> {
+pub fn set(
+    table: &str,
+    id: &str,
+    wallet: &str,
+    value: &impl Serialize,
+    tx: Option<&str>,
+) -> Result<()> {
     let row = Record {
         id: id.into(),
         wallet: wallet.into(),
@@ -33,6 +52,7 @@ pub fn set(table: &str, id: &str, wallet: &str, value: &impl Serialize) -> Resul
     };
     let data_json = serde_json::to_string(&row).map_err(|_| "Cannot encode storage row.")?;
     let response = host::storage_set(&host::StorageSetRequest {
+        tx_id: tx.map(str::to_owned),
         table: table.into(),
         data_json,
     });

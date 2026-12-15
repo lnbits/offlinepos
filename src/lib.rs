@@ -9,7 +9,7 @@ use url::Url;
 wit_bindgen::generate!({path:"wasm/lnbits-extension.wit",world:"offlinepos"});
 type Result<T> = std::result::Result<T, &'static str>;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, PartialEq)]
 struct Settings {
     title: String,
     wallet: String,
@@ -20,7 +20,7 @@ struct Settings {
     origin: String,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, PartialEq)]
 struct Device {
     id: String,
     key: String,
@@ -28,7 +28,7 @@ struct Device {
     settings: Settings,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, PartialEq)]
 struct Sale {
     id: String,
     device: String,
@@ -47,6 +47,20 @@ enum Invoice {
     Quoted,
     Issuing,
     Issued { hash: String, request: String },
+}
+
+impl Sale {
+    fn bind(&mut self, claim: &Self, hash: String, request: String) -> Result<()> {
+        if self != claim
+            || self.invoice != Invoice::Issuing
+            || hash.is_empty()
+            || request.is_empty()
+        {
+            return Err("Invoice binding changed. Check the wallet.");
+        }
+        self.invoice = Invoice::Issued { hash, request };
+        Ok(())
+    }
 }
 
 struct OfflinePos;
@@ -174,11 +188,11 @@ fn wallets() -> Vec<host::UserWallet> {
 }
 
 fn device(id: &str) -> Result<Device> {
-    store::get("devices", id)?.ok_or("Device not found.")
+    store::get("devices", id, None)?.ok_or("Device not found.")
 }
 
 fn sale(id: &str) -> Result<Sale> {
-    store::get("sales", id)?.ok_or("Sale not found.")
+    store::get("sales", id, None)?.ok_or("Sale not found.")
 }
 
 fn validate(
@@ -229,7 +243,7 @@ fn save(input: Value, update: bool) -> Result<Value> {
         (random("pos"), key)
     };
     let saved = Device { id, key, settings };
-    store::set("devices", &saved.id, &saved.settings.wallet, &saved)?;
+    store::set("devices", &saved.id, &saved.settings.wallet, &saved, None)?;
     Ok(json!(saved))
 }
 
@@ -252,7 +266,7 @@ fn quote(input: Value, legacy: bool) -> Result<Value> {
     let d = device(field(&input, "id")?)?;
     let charge =
         protocol::decode(&d.id, &d.key, field(&input, "p")?, legacy).ok_or("Invalid payload.")?;
-    let s = if let Some(existing) = store::get::<Sale>("sales", &charge.id)? {
+    let s = if let Some(existing) = store::get::<Sale>("sales", &charge.id, None)? {
         existing
     } else {
         let base = if d.settings.currency == "sat" {
@@ -264,20 +278,32 @@ fn quote(input: Value, legacy: bool) -> Result<Value> {
             })
             .amount_sat
         };
-        let s = Sale {
-            id: charge.id,
-            device: d.id,
-            wallet: d.settings.wallet,
-            title: d.settings.title,
-            origin: d.settings.origin,
-            sats: with_margin(base, d.settings.profit)?,
-            pin: charge.pin,
-            price: charge.amount,
-            currency: d.settings.currency,
-            invoice: Invoice::Quoted,
-        };
-        store::set("sales", &s.id, &s.wallet, &s)?;
-        s
+        // Rates are external. Recheck the device and the canonical wire ID
+        // inside the reservation before committing the conversion.
+        store::transaction(|tx| {
+            let current: Device =
+                store::get("devices", &d.id, Some(tx))?.ok_or("Device not found.")?;
+            if current != d {
+                return Err("Device changed. Generate a new payment.");
+            }
+            if let Some(existing) = store::get::<Sale>("sales", &charge.id, Some(tx))? {
+                return Ok(existing);
+            }
+            let s = Sale {
+                id: charge.id,
+                device: d.id,
+                wallet: d.settings.wallet,
+                title: d.settings.title,
+                origin: d.settings.origin,
+                sats: with_margin(base, d.settings.profit)?,
+                pin: charge.pin,
+                price: charge.amount,
+                currency: d.settings.currency,
+                invoice: Invoice::Quoted,
+            };
+            store::set("sales", &s.id, &s.wallet, &s, Some(tx))?;
+            Ok(s)
+        })?
     };
     Ok(
         json!({"tag":"payRequest","minSendable":s.sats*1000,"maxSendable":s.sats*1000,
@@ -316,9 +342,19 @@ fn check_callback(sale: &Sale, device: &Device, amount: &str) -> Result<()> {
 }
 
 fn callback(input: Value) -> Result<Value> {
-    let mut s = sale(field(&input, "id")?)?;
-    let d = device(&s.device)?;
-    check_callback(&s, &d, field(&input, "amount")?)?;
+    let id = field(&input, "id")?;
+    let amount = field(&input, "amount")?;
+    let s = store::transaction(|tx| {
+        let mut sale: Sale = store::get("sales", id, Some(tx))?.ok_or("Sale not found.")?;
+        let device: Device =
+            store::get("devices", &sale.device, Some(tx))?.ok_or("Device not found.")?;
+        check_callback(&sale, &device, amount)?;
+        if sale.invoice == Invoice::Quoted {
+            sale.invoice = Invoice::Issuing;
+            store::set("sales", id, &sale.wallet, &sale, Some(tx))?;
+        }
+        Ok(sale)
+    })?;
     // A durable marker precedes invoice issuance. Unknown outcomes never
     // cause a second invoice, including after an interrupted export.
     let pr = if let Invoice::Issued { hash, request } = &s.invoice {
@@ -332,8 +368,6 @@ fn callback(input: Value) -> Result<Value> {
         }
         request.clone()
     } else {
-        s.invoice = Invoice::Issuing;
-        store::set("sales", &s.id, &s.wallet, &s)?;
         let mut extra = vec![
             ("pos_id".into(), s.device.clone()),
             ("pos_payment_id".into(), s.id.clone()),
@@ -359,11 +393,11 @@ fn callback(input: Value) -> Result<Value> {
                     .collect(),
             ),
         });
-        s.invoice = Invoice::Issued {
-            hash: invoice.payment_hash,
-            request: invoice.payment_request.clone(),
-        };
-        store::set("sales", &s.id, &s.wallet, &s)?;
+        store::transaction(|tx| {
+            let mut current: Sale = store::get("sales", id, Some(tx))?.ok_or("Sale not found.")?;
+            current.bind(&s, invoice.payment_hash, invoice.payment_request.clone())?;
+            store::set("sales", id, &current.wallet, &current, Some(tx))
+        })?;
         invoice.payment_request
     };
     Ok(
@@ -434,8 +468,35 @@ mod tests {
         assert!(!settled(5, &r));
     }
     #[test]
-    fn recovery_never_reissues_an_uncertain_invoice() {
-        let mut s = Sale {
+    fn issued_invoice_can_only_bind_to_its_original_claim() {
+        let mut held = example();
+        let mut claim = example();
+        assert!(held.bind(&claim, "one".into(), "pr".into()).is_err());
+        claim.invoice = Invoice::Issuing;
+        held.invoice = Invoice::Issuing;
+        held.wallet = "other".into();
+        assert!(held.bind(&claim, "one".into(), "pr".into()).is_err());
+        held.wallet = claim.wallet.clone();
+        held.sats += 1;
+        assert!(held.bind(&claim, "one".into(), "pr".into()).is_err());
+        held.sats = claim.sats;
+        assert!(held.bind(&claim, "".into(), "pr".into()).is_err());
+        held.bind(&claim, "one".into(), "pr".into()).unwrap();
+        assert!(
+            held.bind(&claim, "two".into(), "replacement".into())
+                .is_err()
+        );
+        assert_eq!(
+            held.invoice,
+            Invoice::Issued {
+                hash: "one".into(),
+                request: "pr".into()
+            }
+        );
+    }
+
+    fn example() -> Sale {
+        Sale {
             id: "s".into(),
             wallet: "w".into(),
             title: "test".into(),
@@ -446,7 +507,12 @@ mod tests {
             pin: 4321,
             currency: sat(),
             invoice: Invoice::Quoted,
-        };
+        }
+    }
+
+    #[test]
+    fn recovery_never_reissues_an_uncertain_invoice() {
+        let mut s = example();
         let mut d = device();
         assert!(check_callback(&s, &d, "15000").is_ok());
         assert!(check_callback(&s, &d, "14999").is_err());

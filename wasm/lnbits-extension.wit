@@ -1,9 +1,13 @@
 package lnbits:extension;
 
 interface host {
-  record storage-get-request { table: string, id: string }
+  record transaction { tx-id: string }
+  storage-start-transaction: func() -> transaction;
+  storage-commit-transaction: func(request: transaction) -> storage-set-response;
+  storage-rollback-transaction: func(request: transaction) -> storage-set-response;
+  record storage-get-request { table: string, id: string, tx-id: option<string> }
   record storage-get-response { data-json: option<string> }
-  record storage-set-request { table: string, data-json: string }
+  record storage-set-request { table: string, data-json: string, tx-id: option<string> }
   record storage-set-response { ok: bool }
   record storage-delete-request { table: string, id: string }
   record storage-delete-response { ok: bool }

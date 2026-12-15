@@ -26,9 +26,10 @@
     }
   ],
   "license": "MIT",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "min_lnbits_version": "1.7.1",
   "extension_type": "wasm",
+  "warning": "Requires LNbits dev 2b9cbbbd4a6a179c1669b3efc7d209251c32fa5d for storage transactions.",
   "wasm": {
     "module": "wasm/offlinepos.wasm",
     "wit": "wasm/lnbits-extension.wit",
@@ -218,6 +219,10 @@
     {
       "id": "ext.storage.write",
       "description": "Save devices, quotes and invoice bindings."
+    },
+    {
+      "id": "ext.storage.transaction",
+      "description": "Reserve a sale, claim issuance and bind the returned invoice to the same payment."
     },
     {
       "id": "wallet.list",
