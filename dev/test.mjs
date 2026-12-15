@@ -128,6 +128,18 @@ assert.equal(
   d.key
 )
 
+// The test server aborts the first invoice binding transaction after
+// the wallet call. Retrying this exact challenge must not issue another.
+const interrupted = await call(api + '/v2/lnurl/' + d.id + '?p=' + encrypt(d.key))
+const retry = interrupted.callback + '?amount=' + interrupted.minSendable
+assert.equal(new URL(retry).origin, base)
+const failedBinding = await fetch(retry)
+assert.ok(!failedBinding.ok)
+const refused = await call(retry)
+assert.equal(refused.status, 'ERROR')
+assert.match(refused.reason, /outcome unknown/i)
+assert.equal(refused.pr, undefined)
+
 let publicPin
 for (const [version, encode] of [
   ['v2', encrypt],

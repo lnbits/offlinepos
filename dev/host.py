@@ -9,6 +9,7 @@ import socket
 import sys
 import tempfile
 from zipfile import ZipFile
+from unittest.mock import patch
 
 import httpx
 import uvicorn
@@ -157,7 +158,30 @@ async def test_server(data):
                     if serving.done():
                         raise RuntimeError("Core failed to start")
                     await asyncio.sleep(.05)
-            await run_tests(base)
+            # Force an interruption after the invoice was issued, but before
+            # its final binding commits. The earlier claim must survive.
+            from lnbits.core.wasm_ext.api import host
+            from lnbits.core.wasm_ext.storage.crud import storage_get_row, storage_set_row
+
+            interrupted = []
+
+            async def fail_first_binding(ext, table, row, owner, **kwargs):
+                await storage_set_row(ext, table, row, owner, **kwargs)
+                if ext != EXT or table != "sales":
+                    return
+                assert kwargs["conn"] is not None and kwargs["require_change"]
+                sale = json.loads(row["data_json"])
+                if not interrupted and isinstance(sale["invoice"], dict):
+                    interrupted.append((sale["id"], owner))
+                    raise RuntimeError("Injected invoice binding failure before commit")
+
+            with patch.object(host, "storage_set_row", fail_first_binding):
+                await run_tests(base)
+            assert len(interrupted) == 1
+            row = await storage_get_row(EXT, "sales", *interrupted[0])
+            sale = json.loads(row["data_json"])
+            assert sale["invoice"] == "Issuing"
+            print("Verified rollback and refusal to reissue an uncertain invoice")
         finally:
             server.should_exit = True
             await asyncio.wait_for(serving, 15)
