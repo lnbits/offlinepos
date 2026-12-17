@@ -9,9 +9,9 @@ Configure offline LNPoS terminals, accept Lightning payments in a receiving wall
 
 ## Compatibility and installation
 
-Use LNbits core [2b9cbbbd4a6a179c1669b3efc7d209251c32fa5d](https://github.com/lnbits/lnbits/commit/2b9cbbbd4a6a179c1669b3efc7d209251c32fa5d), the development commit used for verification. The manifest uses its project version 1.7.1. **Released v1.7.1 lacks required storage transactions and host APIs** including source-bound invoice status, synchronized exports, and metadata hash verification. No stable minimum is established yet.
+**Requires LNbits 1.8.0-rc1 or later.** Verified against [LNbits core b8e160f74de0118bc2e0e25f7b905000c059d0a8](https://github.com/lnbits/lnbits/commit/b8e160f74de0118bc2e0e25f7b905000c059d0a8). This extension uses core support for transactional sale records and invoice status checks.
 
-Install the verified offlinepos-0.1.1.zip via a WASM extension source on this host. Administrators can add a development source in Manage Server, open Extensions, find Offline PoS, review permissions, install and activate. Enable the extension for your account. Registry listing awaits a compatible stable core release. For a local test install, follow the isolated installation steps below. This package creates a fresh database and imports no Python extension data.
+Install the verified offlinepos-0.1.2.zip via a WASM extension source on this host. Administrators can add a development source in Manage Server, open Extensions, find Offline PoS, review permissions, install and activate. Enable the extension for your account. Registry listing awaits a compatible stable core release. For a local test install, follow the isolated installation steps below. This package creates a fresh database and imports no Python extension data.
 
 | Permission | Purpose |
 | --- | --- |
@@ -44,7 +44,7 @@ export RUSTUP_TOOLCHAIN=1.96.1
 make check
 make build
 git clone https://github.com/lnbits/lnbits .ci/core
-git -C .ci/core checkout 2b9cbbbd4a6a179c1669b3efc7d209251c32fa5d
+git -C .ci/core checkout b8e160f74de0118bc2e0e25f7b905000c059d0a8
 git clone https://github.com/lnbits/lnbits-extensions-wasm .ci/registry
 git -C .ci/registry checkout f8fc89e69dd1ee6c6a90f42f33405ddf7cf25687
 export LNBITS_CORE_PATH="$PWD/.ci/core"
@@ -61,7 +61,7 @@ To compare the original, clone lnbits/lnpos_extension and set LNPOS_SOURCE to it
 
 ## Release
 
-Update the manifest, Cargo and npm versions, lockfiles, release notes, screenshots and compiled assets. After local checks and CI on main pass, push a fresh v0.1.1 tag. The tag workflow verifies the package, uploads that ZIP and SHA256SUMS, and publishes them from a separate write-enabled job. Re-download and verify the checksum before proposing a registry entry. Never use a GitHub source archive as an installation bundle.
+Update the manifest, Cargo and npm versions, lockfiles, release notes, screenshots and compiled assets. After local checks and CI on main pass, push a fresh v0.1.2 tag. The tag workflow verifies the package, uploads that ZIP and SHA256SUMS, and publishes them from a separate write-enabled job. Re-download and verify the checksum before proposing a registry entry. Never use a GitHub source archive as an installation bundle.
 
 ## Credits
 

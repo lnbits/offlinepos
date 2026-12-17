@@ -26,10 +26,10 @@
     }
   ],
   "license": "MIT",
-  "version": "0.1.1",
-  "min_lnbits_version": "1.7.1",
+  "version": "0.1.2",
+  "min_lnbits_version": "1.8.0-rc1",
   "extension_type": "wasm",
-  "warning": "Requires LNbits dev 2b9cbbbd4a6a179c1669b3efc7d209251c32fa5d for storage transactions.",
+  "warning": "Requires LNbits 1.8.0-rc1 or later for storage transactions.",
   "wasm": {
     "module": "wasm/offlinepos.wasm",
     "wit": "wasm/lnbits-extension.wit",
